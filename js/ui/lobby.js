@@ -36,7 +36,12 @@ export class Lobby {
     }
     this.net.on('error', (e) => {
       if (e?.code === 'room-full') this._status('このルームは満員です（2人まで）', 'warn');
+      if (e?.code === 'peer-connect-failed' && !this.net.online) {
+        this._status('相手は見つかりましたが、直接つなげませんでした。2台とも同じWi-Fiにつないでから「接続をやり直す」を押してください（モバイル回線同士ではつながらないことがあります）', 'warn');
+        $('btn-room-retry').classList.remove('hidden');
+      }
     });
+    $('btn-room-retry').addEventListener('click', () => { if (this.code) this._open(this.code, this.role); });
   }
 
   showEntry() {
@@ -70,6 +75,7 @@ export class Lobby {
     history.replaceState(null, '', this._joinUrl(code));
     $('lobby-entry').classList.add('hidden');
     $('lobby-room').classList.remove('hidden');
+    $('btn-room-retry').classList.add('hidden');
     $('room-code').textContent = code;
     $('room-role').textContent = role === 'host' ? 'あなたがルームを作成しました' : 'ルームに参加しています';
     this._drawQr(role === 'host' ? this._joinUrl(code) : null);
@@ -83,7 +89,7 @@ export class Lobby {
     }
     const m = this.match = new VersusMatch(this.net, role);
     m.on('change', () => this._render());
-    m.on('connected', () => this._status('接続しました', 'ok'));
+    m.on('connected', () => { this._status('接続しました', 'ok'); $('btn-room-retry').classList.add('hidden'); });
     m.on('start', (info) => this.onStart(m, info));
     m.on('opp-quit', () => this._status('相手が対戦を終了しました'));
     m.on('rejoin-offer', () => { this._status('試合が続いています。「試合に戻る」を押してください', 'warn'); this._render(); });
@@ -94,7 +100,7 @@ export class Lobby {
     clearTimeout(this._joinTimer);
     if (role === 'guest') {
       this._joinTimer = setTimeout(() => {
-        if (!this.net.online) this._status('相手が見つかりません。コードが正しいか、相手がルームを作成中か確認してください。同じWi-Fiにつないでいるかも確認してください', 'warn');
+        if (!this.net.online) { this._status('相手が見つかりません。コードが正しいか、相手がルームを作成したままか確認してください。同じWi-Fiにつないでいるかも確認してください', 'warn'); $('btn-room-retry').classList.remove('hidden'); }
       }, 20000);
     }
     this._render();

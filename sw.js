@@ -2,7 +2,7 @@
 // サービスワーカー：アプリ本体をキャッシュし、オフラインでも起動できるようにする
 // ファイルを更新したら VERSION を上げてください（古いキャッシュが自動で消えます）
 // =========================================================
-const VERSION = 'arbattle-v0.2.1';
+const VERSION = 'arbattle-v0.2.2';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/main.js', './js/config.js',
