@@ -2,7 +2,7 @@
 // サービスワーカー：アプリ本体をキャッシュし、オフラインでも起動できるようにする
 // ファイルを更新したら VERSION を上げてください（古いキャッシュが自動で消えます）
 // =========================================================
-const VERSION = 'arbattle-v0.2.0';
+const VERSION = 'arbattle-v0.2.1';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/main.js', './js/config.js',
@@ -30,12 +30,13 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// 同じサイトのファイルだけを扱う。まずネットから取り、失敗したらキャッシュ（更新が反映されやすい）
+// 同じサイトのファイルだけを扱う。まずネットから取り、失敗したらキャッシュ（更新がすぐ反映される）
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    // cache: 'no-cache' … 毎回サーバーに更新を確認（変更がなければ304で軽い）
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
         return res;
