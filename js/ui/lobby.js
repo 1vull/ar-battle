@@ -30,6 +30,10 @@ export class Lobby {
     $('btn-ready').addEventListener('click', () => this.toggleReady());
     $('btn-room-leave').addEventListener('click', () => this.leave());
     $('battle-back').addEventListener('click', () => this.leave());
+    if (new URLSearchParams(location.search).get('debug')) {
+      const el = $('net-debug'); el.classList.remove('hidden');
+      setInterval(() => { el.textContent = `${this.net.debug()} | online ${this.net.online} | err ${this.net.lastError || '-'}`; }, 1000);
+    }
     this.net.on('error', (e) => {
       if (e?.code === 'room-full') this._status('このルームは満員です（2人まで）', 'warn');
     });
@@ -100,7 +104,7 @@ export class Lobby {
     const u = new URL(location.href);
     u.search = ''; u.hash = '';
     u.searchParams.set('room', code);
-    for (const k of ['net', 'ident']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
+    for (const k of ['net', 'ident', 'debug']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
     return u.toString();
   }
 

@@ -26,7 +26,9 @@ export function isValidCode(s) {
 
 class TrysteroTransport {
   async join(cfg, roomId, h) {
-    const { joinRoom } = await import('../lib/trystero.mjs');
+    const lib = await import('../lib/trystero.mjs');
+    const { joinRoom } = lib;
+    this.lib = lib;
     this.room = joinRoom(cfg, roomId);
     this.act = this.room.makeAction('m');
     this.act.onMessage((d, { userId }) => h.message(d, userId));
@@ -37,6 +39,11 @@ class TrysteroTransport {
   }
   send(obj) { this.act?.send(obj).catch(() => {}); }
   async leave() { try { await this.room?.leave(); } catch { /* 無視 */ } this.room = null; }
+  debug() {
+    const socks = Object.values(this.lib?.getRelaySockets?.() || {});
+    const open = socks.filter((s) => s?.readyState === 1).length;
+    return `relay ${open}/${socks.length} open, peers ${Object.keys(this.room?.getPeers?.() || {}).length}`;
+  }
 }
 
 // 動作確認用：同じブラウザのタブ同士で BroadcastChannel を使う
@@ -101,12 +108,13 @@ export class NetworkClient extends Emitter {
           if (uid !== this.peer || !data || typeof data !== 'object') return;
           this.emit('message', data);
         },
-        error: (e) => this.emit('error', e),
+        error: (e) => { this.lastError = e?.code || String(e); this.emit('error', e); },
       },
     );
   }
 
   send(obj) { if (this.transport && this.online) this.transport.send(obj); }
+  debug() { return this.transport?.debug?.() || ''; }
 
   async close() {
     const t = this.transport;
