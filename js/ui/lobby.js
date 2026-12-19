@@ -100,8 +100,7 @@ export class Lobby {
     const u = new URL(location.href);
     u.search = ''; u.hash = '';
     u.searchParams.set('room', code);
-    const net = new URLSearchParams(location.search).get('net');
-    if (net) u.searchParams.set('net', net);
+    for (const k of ['net', 'ident']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
     return u.toString();
   }
 

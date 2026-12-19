@@ -80,8 +80,11 @@ export class NetworkClient extends Emitter {
     this.code = code;
     const local = new URLSearchParams(location.search).get('net') === 'local';
     this.transport = local ? new LocalTransport() : new TrysteroTransport();
+    const cfg = { appId: APP_ID, password: 'arb:' + code, maxUsers: 2 };
+    // 動作確認用：同じブラウザの2つのタブを別人として扱う（?ident=none）
+    if (new URLSearchParams(location.search).get('ident') === 'none') cfg.identity = 'none';
     await this.transport.join(
-      { appId: APP_ID, password: 'arb:' + code, maxUsers: 2 },
+      cfg,
       'room-' + code,
       {
         join: (uid) => {
