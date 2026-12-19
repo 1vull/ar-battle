@@ -156,6 +156,10 @@ export class AudioEngine {
         this._tone({ t: t + 0.05, dur: 0.16, gain: 0.2, from: 3150 });
         this._noise({ t, dur: 0.05, gain: 0.14, type: 'highpass', freq: 5000 });
         break;
+      case 'hurt': // 被弾
+        this._tone({ t, dur: 0.18, gain: 0.5, from: 180, to: 60, drive: true });
+        this._noise({ t, dur: 0.12, gain: 0.35, type: 'bandpass', freq: 700, q: 1.5 });
+        break;
       case 'shatter': // ホログラムが砕ける
         this._noise({ t, dur: 0.35, gain: 0.22, type: 'highpass', freq: 3500, freqEnd: 7000, wet: 0.8 });
         this._tone({ t, dur: 0.3, gain: 0.06, type: 'sawtooth', from: 900, to: 120, wet: 0.5 });

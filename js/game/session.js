@@ -33,7 +33,12 @@ export class GameSession {
     this.raf = 0;
     this.firing = false;
     this.useCamera = true;
-    this.state.on('status', ({ status }) => { if (status === 'ended') this._onEnded(); });
+    this.state.on('status', ({ status }) => {
+      if (status !== 'ended') return;
+      if (this.mode === 'versus') this._versusTimeUp(); else this._onEnded();
+    });
+    this.match = null;
+    this._matchUnsub = [];
     this._bindInput();
   }
 
@@ -130,6 +135,9 @@ export class GameSession {
       if (a.dataset.action === 'resume') this.resume();
       if (a.dataset.action === 'retry') this.retry();
       if (a.dataset.action === 'quit') this.exit();
+      if (a.dataset.action === 'forfeit') { this.match?.forfeit(); this.exit('lobby'); }
+      if (a.dataset.action === 'lobby') this.exit('lobby');
+      if (a.dataset.action === 'rematch') this.exit('rematch');
     });
 
     // iOSのダブルタップ拡大・長押しメニューを抑止
@@ -141,7 +149,7 @@ export class GameSession {
     window.addEventListener('orientationchange', () => setTimeout(() => this._onResize(true), 250));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
-        if (this.state.status === 'playing' || this.state.status === 'countdown') this.pause();
+        if (this.mode !== 'versus' && (this.state.status === 'playing' || this.state.status === 'countdown')) this.pause();
         this.audio.suspend();
       } else if (this.active) {
         this.audio.resume();
@@ -165,11 +173,12 @@ export class GameSession {
   }
 
   // ---------- 開始・終了 ----------
-  async start({ useCamera, gyro, mode = 'targets' }) {
+  async start({ useCamera, gyro, mode = 'targets', duration, countdownTo }) {
     this.active = true;
     this.useCamera = useCamera;
     this.mode = useCamera ? mode : 'targets';
-    this.overlay.setVisible(this.mode === 'person');
+    this.overlay.setVisible(this.personMode);
+    this.hud.setVersus(this.mode === 'versus');
     this.layer.classList.remove('hidden');
     this.layer.setAttribute('aria-hidden', 'false');
     $('no-camera-bg').classList.toggle('hidden', useCamera);
@@ -184,15 +193,15 @@ export class GameSession {
     this.gyroActive = gyroOk;
     this._updateYawRange();
 
-    this._resetRound();
+    this._resetRound(duration);
     if (!gyroOk) this.hud.showToast(gyro ? 'ジャイロ不可：画面をドラッグして狙う' : '画面をドラッグして狙う', 2200);
-    if (this.mode === 'person') setTimeout(() => this._watchDetector(), gyroOk ? 0 : 2300);
+    if (this.personMode) setTimeout(() => this._watchDetector(), gyroOk ? 0 : 2300);
     this._loopStart();
-    this._countdown();
+    if (countdownTo) this._countdownTo(countdownTo); else this._countdown();
   }
 
-  _resetRound() {
-    this.state.reset(PRACTICE.duration);
+  _resetRound(duration = PRACTICE.duration) {
+    this.state.reset(duration);
     this.weapon.setWeapon(this.weaponDef);
     this.animator.cancelReload();
     this.animator.equip = 0;
@@ -208,6 +217,8 @@ export class GameSession {
     this.firing = false;
     $('pause-menu').classList.add('hidden');
     $('result-panel').classList.add('hidden');
+    $('versus-result').classList.add('hidden');
+    $('net-overlay').classList.add('hidden');
     this.aim.recenter();
   }
 
@@ -231,6 +242,7 @@ export class GameSession {
   }
 
   pause() {
+    if (this.mode === 'versus') { $('pause-menu').classList.remove('hidden'); return; }
     const s = this.state.status;
     if (s !== 'playing' && s !== 'countdown') return;
     clearTimeout(this._cdTimer);
@@ -246,6 +258,7 @@ export class GameSession {
   }
 
   resume() {
+    if (this.mode === 'versus') { $('pause-menu').classList.add('hidden'); return; }
     if (this.state.status !== 'paused') return;
     $('pause-menu').classList.add('hidden');
     const pausedMs = performance.now() - this._pauseAt;
@@ -291,8 +304,11 @@ export class GameSession {
     this.camera.stop();
   }
 
-  exit() {
+  exit(reason = 'home') {
     clearTimeout(this._cdTimer);
+    clearInterval(this._cdInt); clearInterval(this._netInt);
+    this._bindMatch(null);
+    this.hud.setVersus(false);
     this._loopStop();
     this.camera.stop();
     this.audio.suspend();
@@ -305,7 +321,126 @@ export class GameSession {
     this.layer.setAttribute('aria-hidden', 'true');
     $('pause-menu').classList.add('hidden');
     $('result-panel').classList.add('hidden');
-    this.onExit?.();
+    $('versus-result').classList.add('hidden');
+    $('net-overlay').classList.add('hidden');
+    this.mode = 'targets';
+    this.onExit?.(reason);
+  }
+
+  // ---------- 1対1バトル ----------
+  get personMode() { return this.mode === 'person' || this.mode === 'versus'; }
+
+  /** ロビーから試合を開始（info.localAt に3・2・1・GOをそろえる） */
+  async startVersus(match, info, gyro) {
+    this._bindMatch(match);
+    match.getTimeLeft = () => this.state.timeLeft;
+    await this.start({ useCamera: true, gyro, mode: 'versus', duration: info.duration, countdownTo: info.localAt });
+    this.hud.setOppHp(match.oppHp, info.hp);
+    if (info.resume) { this.state.hp = info.resume.myHp; this.state.emit('change', this.state); this.hud.showToast('試合に復帰しました', 1500); }
+  }
+
+  _bindMatch(match) {
+    this._matchUnsub.forEach((u) => u());
+    this._matchUnsub = [];
+    this.match = match;
+    if (!match) return;
+    this._matchUnsub = [
+      match.on('damaged', (d) => this._onDamaged(d)),
+      match.on('opp-hp', (hp) => this.hud.setOppHp(hp)),
+      match.on('result', (r) => this._showVersusResult(r)),
+      match.on('disconnected', (sec) => this._netLost(sec)),
+      match.on('resume', (r) => this._netResume(r)),
+    ];
+  }
+
+  // 開始時刻（両方の端末でそろえた時刻）に合わせたカウントダウン
+  _countdownTo(localAt) {
+    this.state.setStatus('countdown');
+    clearInterval(this._cdInt);
+    let last = null;
+    const tick = () => {
+      const remain = localAt - Date.now();
+      if (remain <= 0) {
+        clearInterval(this._cdInt);
+        this.hud.showCountdown('GO');
+        this.audio.play('go');
+        this.state.setStatus('playing');
+        this.match?.began();
+        this._cdTimer = setTimeout(() => this.hud.showCountdown(null), 500);
+        return;
+      }
+      const n = String(Math.min(3, Math.ceil(remain / 1000)));
+      if (n !== last) { last = n; this.hud.showCountdown(n); this.audio.play('count'); }
+    };
+    tick();
+    this._cdInt = setInterval(tick, 50);
+  }
+
+  _onDamaged({ dmg, zone, hp }) {
+    this.state.hp = hp;
+    this.state.emit('change', this.state);
+    const f = $('hit-flash');
+    f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 70);
+    this.shake = Math.min(2, this.shake + 1.3);
+    this.audio.play('hurt');
+    navigator.vibrate?.(40);
+    if (zone === 'head') this.hud.showToast('ヘッドショットを受けた！', 700);
+    if (hp <= 0) {
+      this.firing = false;
+      this.state.setStatus('down');
+      this.hud.showToast('ダウン！ 判定中…', 3000);
+    }
+  }
+
+  _versusTimeUp() {
+    this.firing = false;
+    this.hud.showToast('タイムアップ — 判定中…', 3000);
+    this.match?.timeUp();
+  }
+
+  _netLost(sec) {
+    if (this.state.status === 'over') return;
+    this._statusBeforeNet = this.state.status;
+    this.state.setStatus('paused-net');
+    this.firing = false;
+    $('net-overlay').classList.remove('hidden');
+    let left = sec;
+    $('net-wait').textContent = left;
+    clearInterval(this._netInt);
+    this._netInt = setInterval(() => { left = Math.max(0, left - 1); $('net-wait').textContent = left; }, 1000);
+  }
+
+  _netResume({ localAt, timeLeft, myHp, oppHp }) {
+    clearInterval(this._netInt);
+    $('net-overlay').classList.add('hidden');
+    this.state.timeLeft = timeLeft;
+    this.state.hp = myHp;
+    this.hud.setOppHp(oppHp);
+    this.hud.showToast('再接続しました', 1500);
+    this._countdownTo(localAt);
+  }
+
+  _showVersusResult(r) {
+    clearInterval(this._netInt);
+    this.state.setStatus('over');
+    this.firing = false;
+    this.hud.showCountdown(null);
+    $('net-overlay').classList.add('hidden');
+    $('pause-menu').classList.add('hidden');
+    const o = $('vr-outcome');
+    o.textContent = r.outcome === 'win' ? 'WIN' : r.outcome === 'lose' ? 'LOSE' : r.outcome === 'draw' ? 'DRAW' : 'NO CONTEST';
+    o.className = 'vr-outcome ' + r.outcome;
+    $('vr-reason').textContent = { ko: 'KNOCK OUT', time: 'TIME UP', forfeit: '降参', disconnect: '接続切れ', 'host-reset': '相手が再読み込み' }[r.reason] || '';
+    $('vr-my-hp').textContent = Math.ceil(r.myHp);
+    $('vr-opp-hp').textContent = Math.ceil(r.oppHp);
+    $('vr-dealt').textContent = r.stats.dealt;
+    $('vr-hits').textContent = r.stats.hits;
+    $('vr-heads').textContent = r.stats.heads;
+    $('vr-acc').textContent = (r.stats.shots ? Math.round((r.stats.hits / r.stats.shots) * 100) : 0) + '%';
+    $('versus-result').classList.remove('hidden');
+    this.audio.play(r.outcome === 'win' ? 'go' : 'end');
+    this._loopStop();
+    this.camera.stop();
   }
 
   // ---------- 人物認識（テスト） ----------
@@ -325,6 +460,15 @@ export class GameSession {
     const W = this.renderer.width, H = this.renderer.height;
     const h = this.detector.hitTest(W / 2, H / 2, W, H);
     if (!h) return;
+    if (this.mode === 'versus') {
+      const dmg = this.match?.localHit(h.zone) || 0;
+      if (!dmg) return;
+      this.state.addHit(h.zone === 'head');
+      this.state.addScore(dmg);
+      this.hud.showHit(h.zone === 'head', dmg, h.zone === 'head' ? 'HEADSHOT' : 'HIT', '');
+      this.audio.play(h.zone === 'head' ? 'hitCenter' : 'hit');
+      return;
+    }
     const pts = h.zone === 'head' ? 150 : h.zone === 'body' ? 100 : 70;
     this.state.addHit(h.zone === 'head');
     this.state.addScore(pts);
@@ -353,6 +497,7 @@ export class GameSession {
     const res = this.weapon.tryFire(now);
     if (res === 'fired') {
       this.state.addShot();
+      this.match?.localShot();
       this.audio.play('shot');
       if (Math.random() < 0.35) this.audio.play('shell', 0.32 + Math.random() * 0.1);
       this.animator.kick(this.weapon.def.recoil);
@@ -363,7 +508,7 @@ export class GameSession {
         this.rig.ejection.getWorldPosition(this._tmpV); this.shells.spawn(this._tmpV);
       }
       this.hud.onFire();
-      if (this.mode === 'person') { this._personHit(); return; }
+      if (this.personMode) { this._personHit(); return; }
       const hit = this.targets.shoot();
       if (hit) {
         const pts = PRACTICE.scoreHit + (hit.center ? PRACTICE.scoreCenterBonus : 0);
@@ -425,7 +570,7 @@ export class GameSession {
     this.smoke.update(dt);
     this.shells.update(dt);
     this.bursts.update(dt);
-    if (this.mode === 'person') {
+    if (this.personMode) {
       const W = this.renderer.width, H = this.renderer.height;
       if (this.state.status === 'playing' || this.state.status === 'countdown') this.detector.update(now);
       const aimed = this.detector.hitTest(W / 2, H / 2, W, H);

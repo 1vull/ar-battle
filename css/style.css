@@ -220,7 +220,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .hud-toast {
   position: absolute; left: 50%; top: 63%; transform: translateX(-50%);
   font: 600 14px/1 var(--font); letter-spacing: .08em; padding: 8px 14px; border-radius: 3px;
-  background: rgba(0,0,0,.5); color: #fff; opacity: 0; transition: opacity .15s; white-space: nowrap;
+  background: rgba(0,0,0,.55); color: #fff; opacity: 0; transition: opacity .15s; white-space: normal; width: max-content; max-width: 86vw; text-align: center; line-height: 1.45;
 }
 .hud-toast.show { opacity: 1; }
 
@@ -304,4 +304,51 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   .result-grid dd { font-size: 20px; }
   .panel .btn { min-height: 44px; padding: 8px 16px; }
   #result-panel .note { display: none; }
+}
+
+/* ---------------- 対戦ロビー ---------------- */
+.lobby-entry, .lobby-room { display: flex; flex-direction: column; gap: 10px; }
+.mode-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.mode-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 6px; background: var(--panel); border: 1px solid rgba(255,255,255,.06); opacity: .55; }
+.mode-item.on { opacity: 1; border-color: var(--line-strong); }
+.mode-item b { display: block; font-size: 15px; }
+.mode-item small { font-size: 12px; color: var(--text-dim); }
+.join-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+.join-row .btn { width: auto; }
+.code-input { min-height: 50px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: rgba(255,255,255,.06); color: var(--text); font: 700 24px/1 var(--game); letter-spacing: .3em; text-transform: uppercase; -webkit-user-select: text; user-select: text; }
+.code-input::placeholder { font: 500 15px var(--font); letter-spacing: .02em; color: var(--text-dim); }
+.code-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lobby-error { color: var(--danger); font-size: 13px; min-height: 1em; }
+.room-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.room-code { font: 700 52px/1 var(--game); letter-spacing: .16em; padding-left: .16em; -webkit-user-select: text; user-select: text; }
+.room-qr { width: min(62vw, 240px); height: auto; aspect-ratio: 1; border-radius: 6px; image-rendering: pixelated; }
+.room-qr.hidden + .qr-note { display: none; }
+.room-status { padding: 12px 14px; border-radius: 6px; background: rgba(255,255,255,.05); font-size: 14px; line-height: 1.6; }
+.room-status.ok { color: #9fe3a8; }
+.room-status.warn { color: var(--accent); }
+.players { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.player { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 6px; background: var(--panel); border: 1px solid rgba(255,255,255,.06); font-size: 14px; }
+.player b { font-size: 13px; color: var(--text-dim); }
+.player b.ok { color: #9fe3a8; }
+.btn:disabled { opacity: .45; }
+
+/* ---------------- 対戦HUD ---------------- */
+.hud-top-right { justify-self: end; display: flex; align-items: flex-start; gap: 10px; }
+.hud-opp { display: grid; grid-template-columns: auto auto; column-gap: 8px; row-gap: 5px; align-items: baseline; justify-items: end; }
+.hud-opp .hud-bar { grid-column: 1 / span 2; width: clamp(80px, 22vw, 150px); }
+.hud-bar.opp .hud-bar-fill { background: var(--danger); }
+.hit-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 1; transition: opacity .25s; background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(255,40,40,.55) 100%); }
+.hit-flash.on { opacity: 1; transition: none; }
+.versus-only { display: none; }
+.hud.versus .versus-only { display: block; }
+.hud.versus .practice-only { display: none; }
+.vr-outcome { font: 700 italic 72px/1 var(--game); letter-spacing: .04em; }
+.vr-outcome.win { color: var(--accent); }
+.vr-outcome.lose { color: var(--text-dim); }
+.vr-hp { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.vr-hp div { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 12px; border-radius: 4px; background: rgba(255,255,255,.05); }
+.vr-hp b { font: 700 24px var(--game); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .vr-outcome { font-size: 44px; }
+  #versus-result .result-grid { grid-template-columns: repeat(4, 1fr); }
 }

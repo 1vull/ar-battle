@@ -42,7 +42,13 @@
           <div id="hud-timer" class="hud-timer">01:00</div>
           <div class="hud-score"><span class="hud-label">SCORE</span><span id="hud-score" class="hud-num">0</span></div>
         </div>
-        <button id="btn-pause" class="hud-btn btn-pause" aria-label="一時停止"><i></i><i></i></button>
+        <div class="hud-top-right">
+          <div id="hud-opp" class="hud-opp hidden">
+            <span class="hud-label">相手</span><span id="hud-opp-num" class="hud-num">100</span>
+            <div class="hud-bar opp"><div id="hud-opp-fill" class="hud-bar-fill"></div></div>
+          </div>
+          <button id="btn-pause" class="hud-btn btn-pause" aria-label="一時停止"><i></i><i></i></button>
+        </div>
       </div>
 
       <div id="crosshair" class="crosshair" aria-hidden="true">
@@ -84,8 +90,37 @@
           <div class="panel-kicker">PAUSED</div>
           <h2 class="panel-title">一時停止中</h2>
           <button class="btn primary" data-action="resume">再開する</button>
-          <button class="btn" data-action="retry">最初からやり直す</button>
-          <button class="btn ghost" data-action="quit">ホームに戻る</button>
+          <button class="btn practice-only" data-action="retry">最初からやり直す</button>
+          <button class="btn ghost practice-only" data-action="quit">ホームに戻る</button>
+          <button class="btn ghost versus-only" data-action="forfeit">降参してロビーに戻る</button>
+          <p class="note versus-only">対戦中はメニューを開いていても試合は止まりません。</p>
+        </div>
+      </div>
+
+      <!-- 切断中 -->
+      <div id="net-overlay" class="overlay hidden" role="dialog" aria-label="接続">
+        <div class="panel">
+          <div class="panel-kicker warn">CONNECTION LOST</div>
+          <h2 class="panel-title">相手との接続が切れました</h2>
+          <p class="note">再接続を待っています（残り <b id="net-wait">30</b> 秒）。試合は止まっています。<br>Wi-Fiの接続と、相手がアプリを開いたままか確認してください。</p>
+          <button class="btn ghost" data-action="forfeit">対戦をやめてロビーに戻る</button>
+        </div>
+      </div>
+
+      <!-- 対戦結果 -->
+      <div id="versus-result" class="overlay hidden" role="dialog" aria-label="対戦結果">
+        <div class="panel">
+          <div class="panel-kicker" id="vr-reason">KO</div>
+          <h2 class="vr-outcome" id="vr-outcome">WIN</h2>
+          <div class="vr-hp"><div><span class="hud-label">あなた</span><b id="vr-my-hp">100</b></div><div><span class="hud-label">相手</span><b id="vr-opp-hp">0</b></div></div>
+          <dl class="result-grid">
+            <div><dt>与えたダメージ</dt><dd id="vr-dealt">0</dd></div>
+            <div><dt>命中</dt><dd id="vr-hits">0</dd></div>
+            <div><dt>ヘッドショット</dt><dd id="vr-heads">0</dd></div>
+            <div><dt>命中率</dt><dd id="vr-acc">0%</dd></div>
+          </dl>
+          <button class="btn primary" data-action="rematch">再戦する</button>
+          <button class="btn ghost" data-action="lobby">ロビーに戻る</button>
         </div>
       </div>
 
@@ -121,7 +156,7 @@
       </header>
       <nav class="home-menu">
         <button class="menu-btn" data-go="battle">
-          <span class="menu-en">VERSUS</span><span class="menu-jp">対戦する</span><span class="menu-tag dev">開発中</span>
+          <span class="menu-en">VERSUS</span><span class="menu-jp">対戦する</span><span class="menu-tag">2人用</span>
         </button>
         <button class="menu-btn primary" data-go="safety">
           <span class="menu-en">TRAINING</span><span class="menu-jp">練習モード</span><span class="menu-tag">PLAY</span>
@@ -135,14 +170,43 @@
     </div>
   </section>
 
-  <!-- ================= 対戦（開発中） ================= -->
+  <!-- ================= 対戦ロビー ================= -->
   <section id="screen-battle" class="screen hidden">
     <div class="sub-inner">
-      <header class="sub-head"><button class="back-btn" data-go="home" aria-label="戻る">‹</button><h2>対戦する</h2></header>
-      <div class="dev-card">
-        <div class="dev-badge">開発中</div>
-        <p>対戦機能（ルーム作成・QRコード参加・リアルタイム対戦・勝敗判定）は<strong>フェーズ2以降</strong>で実装予定です。</p>
-        <p class="note">現在この画面では何も動作しません。</p>
+      <header class="sub-head"><button id="battle-back" class="back-btn" aria-label="戻る">‹</button><h2>対戦する</h2></header>
+
+      <div id="lobby-entry" class="lobby-entry">
+        <div class="mode-list">
+          <div class="mode-item on"><div><b>1対1バトル</b><small>人物認識で相手を撃つ・HP制</small></div><span class="menu-tag">選択中</span></div>
+          <div class="mode-item"><div><b>ターゲット争奪戦</b><small>同じ的を奪い合う</small></div><span class="menu-tag dev">開発中</span></div>
+          <div class="mode-item"><div><b>協力バトル</b><small>2人で的を倒す</small></div><span class="menu-tag dev">開発中</span></div>
+          <div class="mode-item"><div><b>協力サバイバル</b><small>押し寄せる敵から生き残る</small></div><span class="menu-tag dev">開発中</span></div>
+        </div>
+        <button id="btn-room-create" class="btn primary">ルームを作る</button>
+        <div class="join-row">
+          <input id="room-code-input" class="code-input" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="ルームコード6文字" aria-label="ルームコード">
+          <button id="btn-room-join" class="btn">参加する</button>
+        </div>
+        <p id="lobby-error" class="lobby-error"></p>
+        <p class="note">2台とも同じWi-Fiにつないで遊んでください。送るのは命中やHPなどのゲーム情報だけで、カメラ映像は送信しません。</p>
+      </div>
+
+      <div id="lobby-room" class="lobby-room hidden">
+        <div class="room-card">
+          <div class="panel-kicker">ROOM CODE</div>
+          <div id="room-code" class="room-code">------</div>
+          <div id="room-role" class="note"></div>
+          <canvas id="room-qr" class="room-qr hidden" aria-label="参加用QRコード"></canvas>
+          <p class="note qr-note">相手のiPhoneの「カメラ」アプリでQRコードを読み取るか、コードを入力してもらってください。</p>
+        </div>
+        <div id="room-status" class="room-status">準備中…</div>
+        <div class="players">
+          <div class="player"><span>あなた</span><b id="me-ready">準備中</b></div>
+          <div class="player"><span>相手</span><b id="opp-state">未接続</b></div>
+        </div>
+        <button id="btn-ready" class="btn primary" disabled>準備OK（カメラを起動）</button>
+        <button id="btn-room-leave" class="btn ghost">ルームを出る</button>
+        <p class="note">安全のため、走り回らず、相手との距離を2m以上あけて遊んでください。</p>
       </div>
     </div>
   </section>

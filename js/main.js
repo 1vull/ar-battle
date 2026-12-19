@@ -9,8 +9,10 @@ import { Hud } from './ui/hud.js';
 import { Screens } from './ui/screens.js';
 import { GameSession } from './game/session.js';
 import { PersonDetector } from './vision/personDetector.js';
+import { Lobby } from './ui/lobby.js';
 
 const $ = (id) => document.getElementById(id);
+let pendingGyro = false;
 
 const audio = new AudioEngine();
 audio.setVolume(settings.get('volume') / 100);
@@ -25,14 +27,45 @@ const screens = new Screens();
 const detector = new PersonDetector($('camera-video'));
 const session = new GameSession({
   audio, hud, camera, detector,
-  onExit: () => screens.show('home'),
+  onExit: (reason) => {
+    if (reason === 'lobby' || reason === 'rematch') {
+      screens.show('battle');
+      lobby.backToRoom(reason === 'lobby' ? 'ロビーに戻りました' : null);
+      if (reason === 'rematch') lobby.toggleReady();
+    } else {
+      screens.show('home');
+    }
+  },
+});
+
+// ---------- 対戦ロビー ----------
+const lobby = new Lobby({
+  // 「準備OK」を押したとき（タップ操作の中）に、音・ジャイロ・カメラ・人物認識AIを準備
+  prepare: async () => {
+    audio.unlock();
+    pendingGyro = settings.get('gyro') === 'on' ? await requestGyroPermission() : false;
+    detector.load().catch(() => {});
+    try {
+      await camera.start();
+      return true;
+    } catch (e) {
+      const msg = CAMERA_MESSAGES[e.code] || CAMERA_MESSAGES.unknown;
+      document.getElementById('room-status').textContent = `${msg.title}：${msg.body.split('\n')[0]}`;
+      document.getElementById('room-status').className = 'room-status warn';
+      return false;
+    }
+  },
+  onStart: (match, info) => {
+    screens.hideAll();
+    session.startVersus(match, info, pendingGyro);
+  },
+  onHome: () => screens.show('home'),
 });
 
 camera.onEnded = () => {
   if (session.active) { session.pause(); hud.showToast('カメラが停止しました', 2000); }
 };
 
-let pendingGyro = false;
 let pendingMode = 'targets';
 
 async function launch(useCamera, mode = pendingMode) {
@@ -81,5 +114,15 @@ if ('serviceWorker' in navigator && window.isSecureContext && !window.__AR_NO_SW
   });
 }
 
+// QRコードから開いた場合（?room=コード）は、そのルームに参加する。
+// 再読み込みしたときは、同じルームに同じ役割で入り直す（接続が切れたときの復帰用）
+{
+  const code = new URLSearchParams(location.search).get('room');
+  if (code) {
+    screens.show('battle');
+    lobby.resume(code);
+  }
+}
+
 // デバッグ・動作確認用（ブラウザのコンソールから参照できます）
-window.__AR = { session, settings, camera, audio, detector };
+window.__AR = { session, settings, camera, audio, detector, lobby };

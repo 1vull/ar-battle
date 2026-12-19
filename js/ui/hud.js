@@ -33,6 +33,18 @@ export class Hud {
 
   setLefty(on) { this.el.classList.toggle('lefty', on); }
 
+  setVersus(on) {
+    this.el.classList.toggle('versus', on);
+    $('hud-opp').classList.toggle('hidden', !on);
+  }
+
+  setOppHp(hp, max) {
+    if (max) this._oppMax = max;
+    const m = this._oppMax || 100;
+    $('hud-opp-num').textContent = Math.ceil(hp);
+    $('hud-opp-fill').style.width = Math.max(0, (hp / m) * 100) + '%';
+  }
+
   setWeapon(def) {
     this.weaponName.textContent = def.name;
     this.pips.innerHTML = '';
@@ -103,7 +115,7 @@ export class Hud {
     this.crosshair.classList.toggle('on-target', on);
   }
 
-  showHit(center, points, label) {
+  showHit(center, points, label, prefix = '+') {
     const hm = this.hitmarker;
     hm.classList.remove('show', 'center');
     void hm.offsetWidth; // アニメーション再始動
@@ -112,7 +124,7 @@ export class Hud {
     const p = document.createElement('div');
     p.className = 'score-pop' + (center ? ' center' : '');
     const tag = label ?? (center ? 'CENTER' : '');
-    p.innerHTML = tag ? `+${points}<small>${tag}</small>` : `+${points}`;
+    p.innerHTML = tag ? `${prefix}${points}<small>${tag}</small>` : `${prefix}${points}`;
     this.popups.appendChild(p);
     setTimeout(() => p.remove(), 820);
   }
