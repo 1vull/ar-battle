@@ -103,7 +103,7 @@ export class Hud {
     this.crosshair.classList.toggle('on-target', on);
   }
 
-  showHit(center, points) {
+  showHit(center, points, label) {
     const hm = this.hitmarker;
     hm.classList.remove('show', 'center');
     void hm.offsetWidth; // アニメーション再始動
@@ -111,7 +111,8 @@ export class Hud {
     if (center) hm.classList.add('center');
     const p = document.createElement('div');
     p.className = 'score-pop' + (center ? ' center' : '');
-    p.innerHTML = center ? `+${points}<small>CENTER</small>` : `+${points}`;
+    const tag = label ?? (center ? 'CENTER' : '');
+    p.innerHTML = tag ? `+${points}<small>${tag}</small>` : `+${points}`;
     this.popups.appendChild(p);
     setTimeout(() => p.remove(), 820);
   }

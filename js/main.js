@@ -8,6 +8,7 @@ import { AudioEngine } from './audio/audio.js';
 import { Hud } from './ui/hud.js';
 import { Screens } from './ui/screens.js';
 import { GameSession } from './game/session.js';
+import { PersonDetector } from './vision/personDetector.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -21,8 +22,9 @@ const camera = new CameraFeed($('camera-video'));
 const hud = new Hud();
 const screens = new Screens();
 
+const detector = new PersonDetector($('camera-video'));
 const session = new GameSession({
-  audio, hud, camera,
+  audio, hud, camera, detector,
   onExit: () => screens.show('home'),
 });
 
@@ -31,8 +33,10 @@ camera.onEnded = () => {
 };
 
 let pendingGyro = false;
+let pendingMode = 'targets';
 
-async function launch(useCamera) {
+async function launch(useCamera, mode = pendingMode) {
+  pendingMode = mode;
   screens.hideAll();
   if (useCamera) {
     try {
@@ -45,7 +49,7 @@ async function launch(useCamera) {
       return;
     }
   }
-  await session.start({ useCamera, gyro: pendingGyro });
+  await session.start({ useCamera, gyro: pendingGyro, mode });
 }
 
 // 「確認しました・開始する」
@@ -53,10 +57,17 @@ $('btn-safety-ok').addEventListener('click', async () => {
   audio.unlock(); // iPhoneはタップ中に音を解禁する必要がある
   // ジャイロの許可もタップ直後に求める必要がある（iOS）
   pendingGyro = settings.get('gyro') === 'on' ? await requestGyroPermission() : false;
-  launch(true);
+  launch(true, 'targets');
+});
+// 「人物認識テスト」
+$('btn-safety-person').addEventListener('click', async () => {
+  audio.unlock();
+  pendingGyro = settings.get('gyro') === 'on' ? await requestGyroPermission() : false;
+  detector.load().catch(() => {}); // カメラ起動と並行してAIを読み込む
+  launch(true, 'person');
 });
 $('btn-cam-retry').addEventListener('click', () => { audio.unlock(); launch(true); });
-$('btn-cam-skip').addEventListener('click', () => { audio.unlock(); launch(false); });
+$('btn-cam-skip').addEventListener('click', () => { audio.unlock(); launch(false, 'targets'); });
 
 // ホームのボタン音
 document.addEventListener('click', (e) => {
@@ -71,4 +82,4 @@ if ('serviceWorker' in navigator && window.isSecureContext && !window.__AR_NO_SW
 }
 
 // デバッグ・動作確認用（ブラウザのコンソールから参照できます）
-window.__AR = { session, settings, camera, audio };
+window.__AR = { session, settings, camera, audio, detector };

@@ -13,13 +13,17 @@ import * as THREE from 'three';
 import { GameState } from './state.js';
 import { WeaponSystem } from './weapon.js';
 import { TargetManager } from './targets.js';
+import { PersonOverlay } from '../ui/personOverlay.js';
 
 const $ = (id) => document.getElementById(id);
 const QUALITY_ORDER = ['low', 'medium', 'high'];
 
 export class GameSession {
-  constructor({ audio, hud, camera, onExit }) {
+  constructor({ audio, hud, camera, detector, onExit }) {
     this.audio = audio;
+    this.detector = detector;
+    this.overlay = new PersonOverlay($('person-overlay'));
+    this.mode = 'targets';
     this.hud = hud;
     this.camera = camera;
     this.onExit = onExit;
@@ -161,9 +165,11 @@ export class GameSession {
   }
 
   // ---------- 開始・終了 ----------
-  async start({ useCamera, gyro }) {
+  async start({ useCamera, gyro, mode = 'targets' }) {
     this.active = true;
     this.useCamera = useCamera;
+    this.mode = useCamera ? mode : 'targets';
+    this.overlay.setVisible(this.mode === 'person');
     this.layer.classList.remove('hidden');
     this.layer.setAttribute('aria-hidden', 'false');
     $('no-camera-bg').classList.toggle('hidden', useCamera);
@@ -180,6 +186,7 @@ export class GameSession {
 
     this._resetRound();
     if (!gyroOk) this.hud.showToast(gyro ? 'ジャイロ不可：画面をドラッグして狙う' : '画面をドラッグして狙う', 2200);
+    if (this.mode === 'person') setTimeout(() => this._watchDetector(), gyroOk ? 0 : 2300);
     this._loopStart();
     this._countdown();
   }
@@ -273,6 +280,7 @@ export class GameSession {
     $('res-shots').textContent = s.shots;
     $('res-acc').textContent = s.accuracy + '%';
     $('res-center').textContent = s.centerHits;
+    $('res-center-label').textContent = this.mode === 'person' ? 'ヘッドショット' : '中心命中';
     const best = settings.getBest();
     const bestEl = $('res-best');
     if (s.score > best) { settings.setBest(s.score); bestEl.textContent = best > 0 ? `NEW BEST!  (前回 ${best})` : 'NEW BEST!'; }
@@ -289,6 +297,8 @@ export class GameSession {
     this.camera.stop();
     this.audio.suspend();
     this.targets?.clear();
+    this.detector.clear();
+    this.overlay.setVisible(false);
     this.state.setStatus('ready');
     this.active = false;
     this.layer.classList.add('hidden');
@@ -296,6 +306,30 @@ export class GameSession {
     $('pause-menu').classList.add('hidden');
     $('result-panel').classList.add('hidden');
     this.onExit?.();
+  }
+
+  // ---------- 人物認識（テスト） ----------
+  _watchDetector() {
+    const d = this.detector;
+    if (d.state === 'ready') { this.hud.showToast('人物認識 準備完了', 1500); return; }
+    this.hud.showToast('人物認識AIを読み込み中…（初回は数十秒かかることがあります）', 60000);
+    d.load().then(() => {
+      if (this.active && this.mode === 'person') this.hud.showToast(`人物認識 準備完了（${d.delegate}）`, 1800);
+    }).catch(() => {
+      if (this.active) this.hud.showToast('人物認識AIを読み込めませんでした。通信を確認してやり直してください', 4000);
+    });
+  }
+
+  // 照準の位置にいる人に当たったか（頭150・胴体100・手足70点）
+  _personHit() {
+    const W = this.renderer.width, H = this.renderer.height;
+    const h = this.detector.hitTest(W / 2, H / 2, W, H);
+    if (!h) return;
+    const pts = h.zone === 'head' ? 150 : h.zone === 'body' ? 100 : 70;
+    this.state.addHit(h.zone === 'head');
+    this.state.addScore(pts);
+    this.hud.showHit(h.zone === 'head', pts, h.zone === 'head' ? 'HEADSHOT' : 'HIT');
+    this.audio.play(h.zone === 'head' ? 'hitCenter' : 'hit');
   }
 
   // ---------- 射撃・リロード ----------
@@ -329,6 +363,7 @@ export class GameSession {
         this.rig.ejection.getWorldPosition(this._tmpV); this.shells.spawn(this._tmpV);
       }
       this.hud.onFire();
+      if (this.mode === 'person') { this._personHit(); return; }
       const hit = this.targets.shoot();
       if (hit) {
         const pts = PRACTICE.scoreHit + (hit.center ? PRACTICE.scoreCenterBonus : 0);
@@ -384,14 +419,22 @@ export class GameSession {
       this.state.tick(dt);
     }
     this.hud.setReloadProgress(this.weapon.reloadProgress);
-    this.targets.update(dt, playing);
+    this.targets.update(dt, playing && this.mode === 'targets');
     this.animator.update(dt, time, this.aim.lookDelta);
     this.flash.update(dt);
     this.smoke.update(dt);
     this.shells.update(dt);
     this.bursts.update(dt);
-    this.hud.setOnTarget(playing && this.targets.isAimingAtTarget());
-    this.hud.updateIndicators(this.targets.offscreenDirections(this.renderer.width / this.renderer.height), this.renderer.width, this.renderer.height);
+    if (this.mode === 'person') {
+      const W = this.renderer.width, H = this.renderer.height;
+      if (this.state.status === 'playing' || this.state.status === 'countdown') this.detector.update(now);
+      const aimed = this.detector.hitTest(W / 2, H / 2, W, H);
+      this.overlay.draw(this.detector.state === 'ready' ? this.detector.shapes(W, H) : [], aimed);
+      this.hud.setOnTarget(playing && !!aimed);
+    } else {
+      this.hud.setOnTarget(playing && this.targets.isAimingAtTarget());
+      this.hud.updateIndicators(this.targets.offscreenDirections(this.renderer.width / this.renderer.height), this.renderer.width, this.renderer.height);
+    }
     // 画面振動は描画の直前だけ加えて、描画後に戻す（照準判定はずらさない）
     const cam = this.renderer.worldCamera;
     this._q0 = (this._q0 || new THREE.Quaternion()).copy(cam.quaternion);

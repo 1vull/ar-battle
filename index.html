@@ -28,6 +28,7 @@
     <video id="camera-video" playsinline muted autoplay></video>
     <div id="no-camera-bg" class="no-camera-bg hidden"></div>
     <canvas id="three-canvas"></canvas>
+    <canvas id="person-overlay" class="person-overlay hidden"></canvas>
     <div id="hit-flash" class="hit-flash"></div>
 
     <div id="hud" class="hud">
@@ -98,7 +99,7 @@
             <div><dt>命中</dt><dd id="res-hits">0</dd></div>
             <div><dt>発射数</dt><dd id="res-shots">0</dd></div>
             <div><dt>命中率</dt><dd id="res-acc">0%</dd></div>
-            <div><dt>中心命中</dt><dd id="res-center">0</dd></div>
+            <div><dt id="res-center-label">中心命中</dt><dd id="res-center">0</dd></div>
           </dl>
           <p class="note">※戦績の保存はフェーズ1では未実装です（自己ベストのみ端末内に保存）。</p>
           <div id="res-best" class="result-best"></div>
@@ -205,7 +206,9 @@
           <li>人にカメラを向ける場合は相手の同意を得てください。</li>
           <li>これは架空のゲームです。カメラ映像は端末内だけで使われ、外部に送信されません。</li>
         </ul>
-        <button id="btn-safety-ok" class="btn primary">確認しました・開始する</button>
+        <button id="btn-safety-ok" class="btn primary">確認しました・ターゲット練習</button>
+        <button id="btn-safety-person" class="btn">確認しました・人物認識テスト</button>
+        <p class="note">人物認識テスト：カメラに写った人に照準を合わせて撃つと命中になります（カメラ必須・初回はAIの読み込みに少し時間がかかります）。必ず相手の同意を得てから向けてください。</p>
         <button class="btn ghost" data-go="home">戻る</button>
       </div>
     </div>
